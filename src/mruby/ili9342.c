@@ -35,7 +35,7 @@ lcd_init(lcd_t *lcd, mrb_state *mrb, mrb_value self)
 static void
 pin_write(lcd_t *lcd, mrb_value pin, mrb_int v)
 {
-  mrb_funcall_id(lcd->mrb, pin, MRB_SYM(write), 1, mrb_fixnum_value(v));
+  mrb_funcall_id(lcd->mrb, pin, MRB_SYM(write), 1, mrb_int_value(lcd->mrb, v));
 }
 
 static void
@@ -166,11 +166,12 @@ static void
 draw_ellipse(lcd_t *lcd, mrb_int cx, mrb_int cy, mrb_int rx, mrb_int ry, uint16_t color, mrb_bool fill)
 {
   if (rx <= 0 || ry <= 0) return;
-  mrb_int rx2 = rx * rx, ry2 = ry * ry;
-  mrb_int two_rx2 = 2 * rx2, two_ry2 = 2 * ry2;
-  mrb_int x = 0, y = ry, px = 0, py = two_rx2 * y;
+  int64_t rx2 = (int64_t)rx * rx, ry2 = (int64_t)ry * ry;
+  int64_t two_rx2 = 2 * rx2, two_ry2 = 2 * ry2;
+  mrb_int x = 0, y = ry;
+  int64_t px = 0, py = two_rx2 * y;
 
-  mrb_int p = (4 * ry2 - 4 * rx2 * ry + rx2 + 2) / 4;
+  int64_t p = (4 * ry2 - 4 * rx2 * ry + rx2 + 2) / 4;
   plot_ellipse_points(lcd, cx, cy, x, y, color, fill);
   while (px < py) {
     x++;
@@ -185,7 +186,7 @@ draw_ellipse(lcd_t *lcd, mrb_int cx, mrb_int cy, mrb_int rx, mrb_int ry, uint16_
     plot_ellipse_points(lcd, cx, cy, x, y, color, fill);
   }
 
-  mrb_int q = ry2 * (2 * x + 1) * (2 * x + 1) + 4 * rx2 * (y - 1) * (y - 1) - 4 * rx2 * ry2;
+  int64_t q = ry2 * (2 * x + 1) * (2 * x + 1) + 4 * rx2 * (y - 1) * (y - 1) - 4 * rx2 * ry2;
   p = (q + 2) / 4;
   while (y > 0) {
     y--;
