@@ -1,8 +1,6 @@
 # picoruby-ili9342
 
-PicoRuby mrbgem for the ILI9342C panel, laid out like upstream `picoruby/picoruby`
-gems: `mrbgem.rake`, `mrblib/ili9342.rb`, `src/ili9342.c` → `src/mruby/ili9342.c`,
-`test/*_test.rb` (picotest).
+PicoRuby mrbgem for the ILI9342C panel, laid out like the gems of upstream `picoruby/picoruby`.
 
 ## Split between Ruby and C
 
@@ -10,7 +8,7 @@ gems: `mrbgem.rake`, `mrblib/ili9342.rb`, `src/ili9342.c` → `src/mruby/ili9342
   wrappers, text blitting.
 - C (`src/mruby/ili9342.c`): `fill_rect`, `draw_pixel`, `draw_line`, `_draw_ellipse`.
   Each issues CASET/RASET, RAMWR, and the pixel stream itself, so a shape is one
-  Ruby call. Pixels go out as Strings of up to 4 KB per `SPI#write`.
+  Ruby call. Pixels go out as Strings of up to 2 KB per `SPI#write`.
 - The bus is reached only through the injected `@spi` / `@dc` / `@cs` objects
   (`SPI#write`, `GPIO#write`), from C via `mrb_funcall_id`. That is what lets the
   host tests run against Ruby fakes, so do not call the SPI/GPIO C API directly.
@@ -34,12 +32,14 @@ Avoid `defined?` (use `Object.const_defined?`), `Hash#fetch`, `String#reverse`,
 ## Tests
 
 ```
-PICORUBY_ROOT=path/to/picoruby rake test   # builds build/host with build_config/picoruby-test.rb, then picotest
+picorake test                  # builds the VM of build_config/host.rb when needed, then picotest. rake test does the same
+picorake FILTER=<file> test
 ```
 
-`test/ili9342_test.rb` carries FakeSPI / FakeGPIO; FakeSPI records `command_bytes`
-(writes while DC is low) apart from raw `writes`. Keep fakes free of CRuby-only
-Array methods (`count`, `flat_map`, enumerators).
+- The PicoRuby version is only in `pico.yml` and `pico.lock`.
+- FakeSPI records `command_bytes` (writes while DC is low) apart from raw `writes`. Keep the fakes free of
+  CRuby-only Array methods (`count`, `flat_map`, enumerators), because they run on the PicoRuby VM.
+- Boards have a 32-bit `mrb_int` and the test VM a 64-bit one, so compute products of coordinates in `int64_t`.
 
 ## Git
 

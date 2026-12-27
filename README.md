@@ -7,14 +7,14 @@ Implements datasheet-compliant initialization (SETEXTC Level-2 unlock, SWRESET,
 SLPOUT, COLMOD 16-bit, INVON, DISPON), MADCTL rotation, and drawing
 primitives over injected SPI/GPIO objects. `fill_rect`, `draw_pixel`,
 `draw_line`, and the ellipse are C (`src/mruby/ili9342.c`): one Ruby call
-per shape, pixel data streamed in 4 KB Strings.
+per shape, pixel data streamed in Strings of up to 2 KB.
 
 ## Installation
 
 Add this line to your PicoRuby build configuration:
 
 ```ruby
-conf.gem github: 'bash0C7/picoruby-ili9342'
+conf.gem github: 'minishibakobo/picoruby-ili9342', checksum_hash: '<commit SHA>'
 ```
 
 ## Dependencies
@@ -118,17 +118,18 @@ ILI9342::Color::BLUE    # => 0x001F
 
 ## Development
 
-Tests are picotest, run on a host picoruby VM with this gem (C included)
-compiled in from `build_config/picoruby-test.rb`:
+The repository is a project of [`pico`](https://github.com/minishibakobo/picoruby-selfhost). The versions are in
+`pico.yml` and `pico.lock`.
 
-```bash
-PICORUBY_ROOT=path/to/picoruby rake test
+```console
+picorake test   # or rake test
 ```
 
-FakeSPI / FakeGPIO doubles live in `test/ili9342_test.rb`. Tests cover the init
-sequence (SETEXTC unlock, MADCTL, DISPON, absence of ILI9341-only commands),
-color constants, fill byte count and CS assertion across the pixel stream,
-clipping, draw_pixel, draw_rect, draw_line, draw_ellipse, and glyph blitting.
+`build_config/host.rb` adds this gem, C included, to PicoRuby's own host build. The VM is built into `.pico/`, which takes
+minutes the first time, and needs CRuby, a C compiler and OpenSSL. After that only what changed is compiled.
+
+`test/` checks the bytes and the pin levels that the driver sends to fake SPI and GPIO objects. What a panel shows is
+not checked by it.
 
 ## License
 

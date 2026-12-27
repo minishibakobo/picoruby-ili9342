@@ -1,20 +1,20 @@
-PICORUBY_ROOT = File.expand_path(ENV["PICORUBY_ROOT"] || "../picoruby", __dir__)
-PICORUBY_VM   = File.join(PICORUBY_ROOT, "build", "host", "bin", "picoruby")
-TEST_CONFIG   = File.expand_path("build_config/picoruby-test.rb", __dir__)
+require "digest"
 
-desc "Build the host picoruby VM with this gem (MRUBY_CONFIG=build_config/picoruby-test.rb)"
-task :build do
-  abort "picoruby not found at #{PICORUBY_ROOT}; set PICORUBY_ROOT" unless File.directory?(PICORUBY_ROOT)
-  Dir.chdir(PICORUBY_ROOT) { sh "MRUBY_CONFIG=#{TEST_CONFIG} rake all" }
-end
-
-desc "Run test/*_test.rb on the host VM (FILTER=<substring>)"
-task :test do
-  Rake::Task[:build].invoke unless File.executable?(PICORUBY_VM)
-  require File.join(PICORUBY_ROOT, "mrbgems", "picoruby-picotest", "mrblib", "picotest.rb")
-  ENV["RUBY"] = PICORUBY_VM
-  errors = Picotest::Runner.new(File.expand_path("test", __dir__), filter: ENV["FILTER"], require_name: "ili9342").run
-  exit errors
-end
+VM_INPUTS = Dir["build_config/host.rb", "pico.lock", "mrbgem.rake", "mrblib/**/*.rb", "src/**/*.c"].sort
+VM = ".pico/picoruby/build/host/bin/picoruby"
+VM_STAMP = ".pico/inputs"
 
 task default: :test
+
+desc "Build the PicoRuby VM of build_config/host.rb into .pico/ when the content of its inputs changed"
+task :build do
+  inputs = Digest::SHA256.hexdigest(VM_INPUTS.map { |file| "#{file}\n#{File.read(file)}" }.join)
+  next if File.exist?(VM) && File.exist?(VM_STAMP) && File.read(VM_STAMP) == inputs
+  sh "pico", "build"
+  File.open(VM_STAMP, "w") { |file| file.write(inputs) }
+end
+
+desc "Run test/ on that VM (FILTER=<file substring>)"
+task test: :build do
+  sh "pico", "test", *[ENV["FILTER"]].compact
+end
