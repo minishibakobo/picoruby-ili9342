@@ -1,3 +1,5 @@
+require "ili9342"
+
 class FakeSPI
   attr_reader :writes, :command_bytes, :command_positions
   attr_accessor :dc_pin
@@ -266,6 +268,11 @@ class ILI9342DrawLineTest < Picotest::Test
     assert_equal 10, @spi.count(0xFF) / 2
   end
 
+  def test_line_is_clipped_at_the_right_edge
+    @display.draw_line(315, 3, 320, 3, 0xFFFF)
+    assert_equal 5, @spi.count(0xFF) / 2
+  end
+
   def test_vertical_line_writes_n_pixels
     @display.draw_line(20, 0, 20, 4, 0xF800)
     assert_equal 5, @spi.count(ILI9342::CMD_RAMWR)
@@ -320,6 +327,53 @@ class ILI9342DrawEllipseTest < Picotest::Test
   end
 end
 
+class ILI9342EllipseShapeTest < Picotest::Test
+  include LcdFixture
+
+  def setup
+    @spi = FakeSPI.new
+    dc = FakeGPIO.new(2)
+    @spi.dc_pin = dc
+    @display = new_display(@spi, dc: dc)
+    @spi.reset_log!
+  end
+
+  def drawn_pixels
+    pixels = []
+    x = nil
+    i = 0
+    while i < @spi.command_bytes.size
+      at = @spi.command_positions[i]
+      start = @spi.writes[at + 1] * 256 + @spi.writes[at + 2] if @spi.command_bytes[i] != ILI9342::CMD_RAMWR
+      x = start if @spi.command_bytes[i] == ILI9342::CMD_CASET
+      pixels << [x, start] if @spi.command_bytes[i] == ILI9342::CMD_RASET
+      i += 1
+    end
+    pixels
+  end
+
+  def test_an_outline_is_symmetric_about_its_center
+    @display.draw_ellipse(50, 40, 10, 5, 0xFFFF, fill: false)
+    pixels = drawn_pixels.uniq.sort
+    assert_equal pixels, pixels.map { |pixel| [100 - pixel[0], pixel[1]] }.sort
+    assert_equal pixels, pixels.map { |pixel| [pixel[0], 80 - pixel[1]] }.sort
+  end
+
+  def test_the_edge_of_a_circle_larger_than_the_panel_stays_on_the_circle
+    radius = 2000
+    @display.draw_ellipse(160, 100 + radius, radius, radius, 0xFFFF, fill: false)
+    pixels = drawn_pixels
+    columns = pixels.map { |pixel| pixel[0] }.uniq
+    off = pixels.reject do |pixel|
+      dx = pixel[0] - 160
+      dy = pixel[1] - 100 - radius
+      (dx * dx + dy * dy - radius * radius).abs <= radius * 2
+    end
+    assert_equal 320, columns.size
+    assert_equal [], off
+  end
+end
+
 class DrawTextTest < Picotest::Test
   include LcdFixture
   WHITE = 0xFFFF
@@ -335,10 +389,21 @@ class DrawTextTest < Picotest::Test
 
   def test_draw_glyphs_sets_window_and_streams_fg_bg_pixel_pairs
     @display.draw_glyphs(0, 0, [2, 2, [2], [[0b10, 0b01]]], WHITE, BLACK)
-    assert(@spi.command_bytes.index(ILI9342::CMD_CASET))
-    assert(@spi.command_bytes.index(ILI9342::CMD_RASET))
+    assert_equal [ILI9342::CMD_CASET, ILI9342::CMD_RASET, ILI9342::CMD_RAMWR], @spi.command_bytes
     start = @spi.command_positions[@spi.command_bytes.index(ILI9342::CMD_RAMWR)] + 1
     assert_equal [0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF], @spi.writes[start, 8]
+  end
+
+  def test_draw_text_blits_every_character_of_a_shinonome_font
+    @display.draw_text(0, 0, "Aあ", font: "go16")
+    windows = []
+    i = 0
+    while i < @spi.command_bytes.size
+      windows << @spi.writes[@spi.command_positions[i] + 1, 4] if @spi.command_bytes[i] == ILI9342::CMD_CASET
+      i += 1
+    end
+    assert_equal [[0, 0, 0, 7], [0, 8, 0, 23]], windows
+    assert(count_in(@spi.writes, 0xFF) > 0)
   end
 
   def test_draw_glyphs_advances_x_by_each_glyph_width
